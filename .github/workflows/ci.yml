@@ -1,0 +1,69 @@
+name: CI Pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Cache pip
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip-${{ hashFiles('**/requirements*.txt') }}
+
+      - name: Install dependencies
+        run: |
+          pip install pytest pytest-cov requests functions-framework
+
+      - name: Run tests
+        run: pytest tests/ -v --tb=short
+
+      - name: Validate project structure
+        run: |
+          echo "Checking required files..."
+          test -f cloud-function/index.js
+          test -f cloud-function/main.py
+          test -f cloud-function/package.json
+          test -f scripts/chunker.py
+          test -d docs/images
+          test -d workflow
+          test -f .env.example
+          echo "✓ All required files present"
+
+  lint-js:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate JSON workflow
+        run: python -c "import json; json.load(open('workflow/n8n-vectorization-workflow.json'))"
+
+  validate-workflow:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check n8n workflow JSON structure
+        run: |
+          python3 -c "
+          import json
+          with open('workflow/n8n-vectorization-workflow.json') as f:
+              wf = json.load(f)
+          assert 'nodes' in wf, 'Workflow must have nodes'
+          assert len(wf['nodes']) >= 8, f'Expected 8+ nodes, got {len(wf[\"nodes\"])}'
+          print(f'✓ Workflow valid: {len(wf[\"nodes\"])} nodes')
+          "
